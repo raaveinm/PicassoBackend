@@ -24,8 +24,6 @@
 #include "domain/ports/EventSink.hpp"
 
 namespace picasso::service {
-    constexpr std::string CHAT_SERVICE_TAG{"CHAT_SERVICE"};
-
     enum class RejectCode {
         Invalid,
         TooLong,

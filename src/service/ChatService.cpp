@@ -8,7 +8,6 @@
 #include <exception>
 #include <utility>
 
-#include "../../../../../.conan2/p/b/oatpp40d967da452fd/p/include/oatpp-1.3.0/oatpp/oatpp/core/base/Environment.hpp"
 #include "domain/Clock.hpp"
 
 namespace picasso::service {
@@ -129,8 +128,8 @@ namespace picasso::service {
                 .status = SubmitStatus::Stored,
                 .message = message,
                 .code = RejectCode::Internal};
-        } catch (const std::exception& e) {
-            OATPP_LOGW(CHAT_SERVICE_TAG, "[ChatService::submit]", e.what());
+        } catch (const std::exception&) {
+            //TODO(log via a logger port - service/ must not link oat++)
             return rejected(RejectCode::Internal);
         }
     }

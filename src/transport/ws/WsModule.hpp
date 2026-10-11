@@ -14,7 +14,9 @@
 #include "transport/ws/ConnectionHub.hpp"
 
 namespace picasso::transport::ws {
-    constexpr std::string WS_MODULE_TAG{"WS_MODULE"};
+    // const char*, not std::string: libstdc++ 11 (the Docker toolchain) has no constexpr std::string
+    inline constexpr const char* WS_MODULE_TAG{"WS_MODULE"};
+
     /*
      * Handles owned by the caller for the process lifetime. The connection handler
      * and the instance listener must outlive every socket they created, and nothing
