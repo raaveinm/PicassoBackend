@@ -15,6 +15,7 @@
 #include "app/Config.hpp"
 #include "app/ServerRunner.hpp"
 #include "logger/CsvLogger.hpp"
+#include "logger/OatppLogger.hpp"
 #include "transport/http/HttpModule.hpp"
 #include "transport/ws/EnvelopeCodec.hpp"
 #include "transport/ws/WsEventSink.hpp"
@@ -42,7 +43,8 @@ namespace picasso::app {
             components.hub,
             components.hub,
             std::make_shared<steam::OpenIdVerifier>(config.publicUrl),
-            events);
+            events,
+            std::make_shared<logger::OatppLogger>());
 
         transport::http::registerControllers(components.router, components.objectMapper, components.services);
         components.wsEndpoint = transport::ws::registerWsEndpoint(

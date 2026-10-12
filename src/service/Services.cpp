@@ -10,14 +10,17 @@ namespace picasso::service {
         const std::shared_ptr<domain::PresenceRegistry>& presence,
         const std::shared_ptr<domain::SignalTransport>& transport,
         const std::shared_ptr<steam::OpenIdVerifier>& verifier,
-        const std::shared_ptr<domain::EventSink>& events) {
+        const std::shared_ptr<domain::EventSink>& events,
+        const std::shared_ptr<domain::Logger>& logger) {
 
         return Services{
             .chat = std::make_shared<ChatService>(
                 repositories.chat,
                 repositories.conversations,
                 repositories.contacts,
-                events),
+                events,
+                ChatService::Clock{},          // the real clock
+                logger),
             .callSignal = std::make_shared<CallSignalService>(repositories.conversations, presence, transport),
             .auth = std::make_shared<AuthService>(repositories.sessions, verifier),
             .contacts = std::make_shared<ContactService>(repositories.contacts, repositories.conversations, events),

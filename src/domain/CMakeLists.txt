@@ -16,6 +16,7 @@ add_library(picasso_domain STATIC
         ports/ChatRepository.hpp
         ports/ContactRepository.hpp
         ports/EventSink.hpp
+        ports/Logger.hpp
         ports/ConversationRepository.hpp
         ports/SessionRepository.hpp
         ports/PresenceRegistry.hpp

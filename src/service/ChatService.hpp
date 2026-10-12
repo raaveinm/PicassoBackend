@@ -22,6 +22,7 @@
 #include "domain/ports/ContactRepository.hpp"
 #include "domain/ports/ConversationRepository.hpp"
 #include "domain/ports/EventSink.hpp"
+#include "domain/ports/Logger.hpp"
 
 namespace picasso::service {
     enum class RejectCode {
@@ -58,7 +59,8 @@ namespace picasso::service {
             std::shared_ptr<domain::ConversationRepository> conversations,
             std::shared_ptr<domain::ContactRepository> contacts,
             std::shared_ptr<domain::EventSink> events = std::make_shared<domain::NullEventSink>(),
-            Clock clock = {});
+            Clock clock = {},
+            std::shared_ptr<domain::Logger> logger = std::make_shared<domain::NullLogger>());
 
         ///////////////////////////////////////////////
         /// Sending
@@ -161,6 +163,7 @@ namespace picasso::service {
         std::shared_ptr<domain::ContactRepository> contacts_;
         std::shared_ptr<domain::EventSink> events_;
         Clock clock_;
+        std::shared_ptr<domain::Logger> logger_;
 
         static constexpr std::size_t LOCK_STRIPES = 64;
         std::array<std::mutex, LOCK_STRIPES> locks_;

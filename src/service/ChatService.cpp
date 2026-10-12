@@ -6,12 +6,15 @@
 
 #include <algorithm>
 #include <exception>
+#include <string>
 #include <utility>
 
 #include "domain/Clock.hpp"
 
 namespace picasso::service {
     namespace {
+        constexpr std::string_view CHAT_SERVICE_TAG{"CHAT_SERVICE"};
+
         bool isBlank(const std::string& text) {
             return std::ranges::all_of(text, [](const char c) {
                 return std::isspace(static_cast<unsigned char>(c)) != 0;
@@ -31,13 +34,15 @@ namespace picasso::service {
         std::shared_ptr<domain::ConversationRepository> conversations,
         std::shared_ptr<domain::ContactRepository> contacts,
         std::shared_ptr<domain::EventSink> events,
-        Clock clock
+        Clock clock,
+        std::shared_ptr<domain::Logger> logger
     )
         : chat_(std::move(chat)),
           conversations_(std::move(conversations)),
           contacts_(std::move(contacts)),
           events_(std::move(events)),
-          clock_(clock ? std::move(clock) : Clock(&domain::nowEpochMs)) {
+          clock_(clock ? std::move(clock) : Clock(&domain::nowEpochMs)),
+          logger_(logger ? std::move(logger) : std::make_shared<domain::NullLogger>()) {
     }
 
     std::mutex& ChatService::lockFor(const domain::ConversationId& conversation_id) {
@@ -128,8 +133,11 @@ namespace picasso::service {
                 .status = SubmitStatus::Stored,
                 .message = message,
                 .code = RejectCode::Internal};
-        } catch (const std::exception&) {
-            //TODO(log via a logger port - service/ must not link oat++)
+        } catch (const std::exception& e) {
+            logger_->log(
+                domain::Logger::Level::Warning,
+                CHAT_SERVICE_TAG,
+                std::string{"[ChatService::submit] "} + e.what());
             return rejected(RejectCode::Internal);
         }
     }

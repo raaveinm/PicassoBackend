@@ -7,6 +7,7 @@
 #include <memory>
 
 #include "domain/ports/EventSink.hpp"
+#include "domain/ports/Logger.hpp"
 #include "domain/ports/PresenceRegistry.hpp"
 #include "domain/ports/SignalTransport.hpp"
 #include "service/AuthService.hpp"
@@ -30,12 +31,14 @@ namespace picasso::service {
     /*
      * Presence and transport are passed in rather than built here: both are
      * implemented by the WS connection hub, which lives a layer above. The services
-     * only ever see the ports. Same for `events`: the WS layer owns what a frame looks like.
+     * only ever see the ports. Same for `events`: the WS layer owns what a frame looks like,
+     * and for `logger`: only app/ knows that logs end up in oat++'s Environment.
      */
     Services makeServices(
         const storage::Repositories& repositories,
         const std::shared_ptr<domain::PresenceRegistry>& presence,
         const std::shared_ptr<domain::SignalTransport>& transport,
         const std::shared_ptr<steam::OpenIdVerifier>& verifier,
-        const std::shared_ptr<domain::EventSink>& events);
+        const std::shared_ptr<domain::EventSink>& events,
+        const std::shared_ptr<domain::Logger>& logger);
 } // namespace picasso::service
