@@ -319,6 +319,35 @@ namespace picasso::storage {
             "WHERE c.id = :conversation_id;",
             PARAM(oatpp::Int64, conversation_id))
 
+        QUERY(deleteDm,
+            "DELETE FROM conversations c USING chat d "
+            "WHERE c.id = :conversation_id AND d.conversation_id = c.id "
+            "  AND (d.member_a = :member_id OR d.member_b = :member_id) "
+            "RETURNING c.id AS value;",
+            PARAM(oatpp::Int64, conversation_id),
+            PARAM(oatpp::Int64, member_id))
+
+        ///////////////////////////////////////////////
+        /// Palette membership changes
+        ///////////////////////////////////////////////
+
+        // Join, leave and invite take this lock before checking or changing membership.
+        QUERY(lockPalette,
+            "SELECT conversation_id AS value FROM palette WHERE conversation_id = :palette_id FOR UPDATE;",
+            PARAM(oatpp::Int64, palette_id))
+
+        QUERY(deletePaletteMember,
+            "DELETE FROM members WHERE palette_id = :palette_id AND user_id = :member_id "
+            "RETURNING user_id AS value;",
+            PARAM(oatpp::Int64, palette_id),
+            PARAM(oatpp::Int64, member_id))
+
+        QUERY(deleteEmptyPalette,
+            "DELETE FROM conversations "
+            "WHERE id = :palette_id AND kind = 'palette' "
+            "  AND NOT EXISTS (SELECT 1 FROM members WHERE palette_id = :palette_id);",
+            PARAM(oatpp::Int64, palette_id))
+
         ///////////////////////////////////////////////
         /// Palette invitations
         ///////////////////////////////////////////////

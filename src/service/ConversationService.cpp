@@ -43,13 +43,17 @@ namespace picasso::service {
 
         if (!contacts_->canCommunicate(me, peer)) { return {.outcome = CreateOutcome::NotAllowed, .conversation = std::nullopt}; }
 
-        const auto dm = conversations_->getOrCreateDm(me, peer, domain::nowEpochMs());
-        auto conversation = conversations_->get(dm.id);
-        if (dm.created && conversation) {
-            events_->publish(domain::ConversationAdded{peer, *conversation});
-            events_->publish(domain::ConversationAdded{me, *conversation});
+        for (;;) {
+            const auto dm = conversations_->getOrCreateDm(me, peer, domain::nowEpochMs());
+            auto conversation = conversations_->get(dm.id);
+            // A concurrent deletion can remove the DM before its metadata is read.
+            if (!conversation || conversation->members.empty()) { continue; }
+            if (dm.created) {
+                events_->publish(domain::ConversationAdded{peer, *conversation});
+                events_->publish(domain::ConversationAdded{me, *conversation});
+            }
+            return {dm.created ? CreateOutcome::Created : CreateOutcome::Existing, std::move(conversation)};
         }
-        return {dm.created ? CreateOutcome::Created : CreateOutcome::Existing, std::move(conversation)};
     }
 
     ConversationService::CreateResult ConversationService::createPalette(
@@ -113,15 +117,21 @@ namespace picasso::service {
         if (!contacts_->canCommunicate(me, invitee)) { return {InviteOutcome::NotAllowed, std::nullopt}; }
 
         const auto outcome = conversations_->invite(palette, me, invitee, domain::nowEpochMs());
+        if (outcome == domain::ConversationRepository::InviteOutcome::NotAMember) {
+            return {InviteOutcome::NotAMember, std::nullopt};
+        }
         auto updated = conversations_->get(palette);
+        if (!updated || std::ranges::find(updated->members, me) == updated->members.end()) {
+            return {InviteOutcome::NotAMember, std::nullopt};
+        }
 
-        if (outcome == domain::ConversationRepository::InviteOutcome::CooldownActive && updated) {
+        if (outcome == domain::ConversationRepository::InviteOutcome::CooldownActive) {
             updated->invited.push_back(invitee);
             std::ranges::sort(updated->invited);
         }
 
         const bool created = outcome == domain::ConversationRepository::InviteOutcome::Created;
-        if (created && updated) {
+        if (created) {
             events_->publish(domain::PaletteInviteChanged{
                 .to = invitee,
                 .invite = {.conversation_id = palette,
@@ -140,7 +150,7 @@ namespace picasso::service {
     ) const {
         if (!conversations_->acceptInvite(palette, me, domain::nowEpochMs())) { return std::nullopt; }
         auto joined = conversations_->get(palette);
-        if (!joined) { return std::nullopt; }
+        if (!joined || std::ranges::find(joined->members, me) == joined->members.end()) { return std::nullopt; }
 
         // The joiner's other devices: drop the invitation, add the palette.
         events_->publish(domain::PaletteInviteChanged{

@@ -162,7 +162,10 @@ namespace picasso::service {
 
         for (const auto& id : ids) {
             auto conversation = conversations_->get(id);
-            if (!conversation) { continue; }
+            if (!conversation ||
+                std::ranges::find(conversation->members, me) == conversation->members.end()) {
+                continue;
+            }
 
             SyncedConversation synced;
             synced.writable = true;
@@ -231,6 +234,10 @@ namespace picasso::service {
         // Same lock as a send, so a delete frame can never overtake the message frame it deletes.
         const std::lock_guard lock(lockFor(conversation_id));
 
+        if (!conversations_->isMember(conversation_id, me)) {
+            return RemoveOutcome::NotFound;
+        }
+
         const auto outcome = chat_->softDelete(conversation_id, message_id, me, clock_());
         if (outcome == domain::ChatRepository::DeleteOutcome::NotFound) {
             return RemoveOutcome::NotFound;
@@ -243,5 +250,23 @@ namespace picasso::service {
             });
         }
         return RemoveOutcome::Removed;
+    }
+
+    bool ChatService::deleteDm(const domain::SteamId me, const domain::ConversationId& conversation_id) {
+        const std::lock_guard lock(lockFor(conversation_id));
+        return conversations_->deleteDm(conversation_id, me);
+    }
+
+    bool ChatService::leavePalette(const domain::SteamId me, const domain::ConversationId& conversation_id) {
+        // A membership check and message fan-out must use the same membership as the write.
+        const std::lock_guard lock(lockFor(conversation_id));
+        if (!conversations_->leavePalette(conversation_id, me)) { return false; }
+
+        if (const auto remaining = conversations_->get(conversation_id)) {
+            for (const auto& member : remaining->members) {
+                events_->publish(domain::ConversationUpdated{member, *remaining});
+            }
+        }
+        return true;
     }
 } // namespace picasso::service

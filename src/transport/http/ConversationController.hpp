@@ -22,9 +22,7 @@
 
 namespace picasso::transport::http {
     /**
-     * Creating conversations, inviting into palettes, and - the cache-sync side of
-     * being SSOT - sync and history. The WS connection carries live traffic; these are how a
-     * client that was offline catches up.
+     * Conversation creation and removal, palette invitations and departures, sync and history.
      */
     class ConversationController : public oatpp::web::server::api::ApiController {
     public:
@@ -202,7 +200,35 @@ namespace picasso::transport::http {
         }
 
         ///////////////////////////////////////////////
-        /// History and deletion
+        /// Leaving and deleting conversations
+        ///////////////////////////////////////////////
+
+        ENDPOINT("DELETE", "/conversations/{conversationId}", deleteConversation,
+                 REQUEST(std::shared_ptr<IncomingRequest>, request),
+                 PATH(String, conversationId)) {
+            const auto me = requireIdentity(*services_.auth, request);
+            const auto conversation = parseConversationId(conversationId);
+            OATPP_ASSERT_HTTP(
+                conversation.has_value() && services_.chat->deleteDm(me, *conversation),
+                Status::CODE_404,
+                jsonError("no such conversation"))
+            return createResponse(Status::CODE_204, "");
+        }
+
+        ENDPOINT("POST", "/conversations/{conversationId}/leave", leaveConversation,
+                 REQUEST(std::shared_ptr<IncomingRequest>, request),
+                 PATH(String, conversationId)) {
+            const auto me = requireIdentity(*services_.auth, request);
+            const auto conversation = parseConversationId(conversationId);
+            OATPP_ASSERT_HTTP(
+                conversation.has_value() && services_.chat->leavePalette(me, *conversation),
+                Status::CODE_404,
+                jsonError("no such conversation"))
+            return createResponse(Status::CODE_204, "");
+        }
+
+        ///////////////////////////////////////////////
+        /// Message history and deletion
         ///////////////////////////////////////////////
 
         /*

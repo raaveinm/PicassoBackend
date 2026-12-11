@@ -109,7 +109,7 @@ namespace picasso::steam {
         const auto text = response->readBodyToString();
         if (!text || text->find("is_valid:true") == std::string::npos) {
             std::string flat = text ? std::string{text->c_str()} : std::string{"<empty body>"};
-            std::replace(flat.begin(), flat.end(), '\n', ' ');
+            std::ranges::replace(flat, '\n', ' ');
             OATPP_LOGW(TAG_OPENID, "validation failed: steam said '%s'", flat.c_str());
             return std::nullopt;
         }

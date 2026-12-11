@@ -3,6 +3,8 @@
 //
 
 #include <algorithm>
+#include <barrier>
+#include <future>
 #include <vector>
 
 #include <boost/test/unit_test.hpp>
@@ -94,6 +96,22 @@ BOOST_FIXTURE_TEST_SUITE(
         BOOST_TEST(sorted(conversations().conversationsOf(alice)) == (std::vector{alice_bob, group}));
         BOOST_TEST(sorted(conversations().conversationsOf(bob)) == (std::vector{alice_bob, bob_carol}));
         BOOST_TEST(conversations().conversationsOf(SteamId(1)).empty());
+    }
+
+    BOOST_AUTO_TEST_CASE(concurrent_departures_delete_the_palette_after_both_members_leave) {
+        const auto alice = user(76561198000000001ULL);
+        const auto bob = user(76561198000000002ULL);
+        const auto palette_id = palette({alice, bob});
+        std::barrier start(2);
+        auto first_departure = std::async(std::launch::async, [&] {
+            start.arrive_and_wait();
+            return conversations().leavePalette(palette_id, alice);
+        });
+
+        start.arrive_and_wait();
+        BOOST_TEST(conversations().leavePalette(palette_id, bob));
+        BOOST_TEST(first_departure.get());
+        BOOST_TEST(!conversations().get(palette_id).has_value());
     }
 
 BOOST_AUTO_TEST_SUITE_END()

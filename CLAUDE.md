@@ -33,7 +33,7 @@ Real, running logic:
 
 Still stubbed (`notImplemented` -> uniform 501): `CallSignalService::invite` (`call_invite` is logged only).
 
-Does not exist at all: handling of `incoming_call` / `call_accept` / `call_decline` / `peer_joined` / `call_leave` (the DTOs exist; `dispatch` logs "unhandled frame type"); a way to deliver ICE (STUN/TURN) config to clients and a coturn in compose; any code behind `game_queue`; leaving/kicking/renaming a palette and withdrawing an invite (not in the contract yet); the `friend` tier's only planned use (a Friend may add you to a palette without asking) is a **future release** — `friend` is stored and settable, nothing reads it.
+Does not exist at all: handling of `incoming_call` / `call_accept` / `call_decline` / `peer_joined` / `call_leave` (the DTOs exist; `dispatch` logs "unhandled frame type"); a way to deliver ICE (STUN/TURN) config to clients and a coturn in compose; any code behind `game_queue`; kicking a palette member, renaming a palette, and withdrawing an invite; the `friend` tier's only planned use (a Friend may add you to a palette without asking) is a **future release** — `friend` is stored and settable, nothing reads it.
 
 ## What this server actually does (per the client's multi-server design)
 
@@ -174,17 +174,21 @@ Every endpoint except health and the login legs needs `Authorization: Bearer <se
 | `PUT /contacts/{id}` `{level}` · `DELETE /contacts/{id}` | `ally`/`friend` tier or `imposter` (block); remove or unblock |
 | `POST /conversations` | `{kind:"dm", peerSteamId}` (get-or-create, `200`/`201`) or `{kind:"palette", name, inviteSteamIds}` (all-or-nothing); `403 not_allowed` for anything not mutual allies |
 | `POST /conversations/{id}/invites` `{steamId}` · `POST /palette-invites/{id}/accept` · `DELETE /palette-invites/{id}` | invite (any member, own allies only); accept; decline (silent, 7-day re-invite cooldown) |
+| `DELETE /conversations/{id}` | Either DM participant can permanently delete the conversation and its history for both. Returns `204` on success. |
+| `POST /conversations/{id}/leave` | Leave a palette. Messages stay for remaining members. The last departure deletes the palette, its history, and pending invites. Returns `204` on success. |
 | `POST /sync` | `{cursors:[{conversationId, after}], deletedSince?, limit?}` -> conversations (each `delta` or `reset`, with `hasMoreBefore`), `deleted`, `deletedCursor`. Walks **all** of the caller's conversations |
 | `GET /conversations/{id}/messages?before=&limit=` | scroll-up page, ascending, `hasMoreBefore`; `limit` is clamped to 200 |
 | `DELETE /conversations/{id}/messages/{messageId}` | silent delete, sender only, `204`, idempotent |
 
 `404` is used for "no such thing" and "not yours" alike so existence isn't revealed; those carry the JSON error body (see `jsonError`).
 
+Deletion and leave also return `404` for the wrong conversation kind. Affected clients discover conversation removals on their next `POST /sync`. Remaining palette members receive `conversation_updated`.
+
 ### Open contract items
 
 1. **ICE servers.** The client configures no STUN/TURN (works on LAN/NAT-friendly paths only). Needs a delivery mechanism (e.g. in the login response or a REST call) *and* a coturn in the compose stack.
 2. **Relay membership check.** Now unblocked — both sides use server conversation ids — and still not done (`CallSignalService::relayToPeer`).
-3. The numbers (rate limits, body size, request caps) are placeholders from the contract; palette leave/kick/rename and withdrawing an invite are not designed yet.
+3. The numbers (rate limits, body size, request caps) are placeholders from the contract. Kicking a palette member, renaming a palette, and withdrawing an invite are still open.
 
 ## Database schema
 
@@ -339,7 +343,7 @@ Order was constrained, not arbitrary: auth before storage (the first rows of `me
 1. ~~**Skeleton**~~ Done.
 2. ~~**WS transport**~~ Done: hub, session, codec, relay frames, per-connection writer + bounded queue, chat dispatch, event sink.
 3. ~~**Auth**~~ Done in functionality. **Hardening owed** — OpenID `return_to` check, expired-session purge.
-4. ~~**Storage + conversation creation + contacts + chat**~~ Done (2026-10-09). Remaining there: palette leave/kick/rename and invite withdrawal (not in the contract yet).
+4. ~~**Storage + conversation creation + contacts + chat**~~ Done (2026-10-09). Palette member removal by another member, renaming, and invite withdrawal are still open.
 5. **RTC signaling** — forwarding works; the **membership check is the next small step** (the data it needs now exists and the client sends server ids). `invite()` and the richer call frames are unimplemented (the client doesn't need them). Add ICE-server delivery + coturn.
 6. **Ops** — graceful shutdown, published image instead of VPS compilation, `/metrics`, applying `PICASSO_LOG_LEVEL`, session purge.
 

@@ -428,4 +428,73 @@ BOOST_FIXTURE_TEST_SUITE(
         BOOST_TEST(chat().newest(conversation_id, MessageId(0), 100).size() == 1U);
     }
 
+    BOOST_AUTO_TEST_CASE(deleting_a_dm_removes_it_for_both_members_and_allows_a_fresh_dm) {
+        const auto alice = user(76561198000000001ULL);
+        const auto bob = user(76561198000000002ULL);
+        const auto outsider = user(76561198000000003ULL);
+        const auto conversation_id = dm(alice, bob);
+        const auto kept = chat().append(conversation_id, alice, "c1", "from Alice", 1);
+        const auto tombstone = chat().append(conversation_id, bob, "c2", "from Bob", 2);
+        BOOST_TEST(chatService().remove(bob, conversation_id, tombstone.message.id)
+            == ChatService::RemoveOutcome::Removed);
+
+        BOOST_TEST(!chatService().deleteDm(outsider, conversation_id));
+        BOOST_TEST(!chatService().leavePalette(alice, conversation_id));
+        BOOST_TEST(chat().newest(conversation_id, MessageId(0), 100).size() == 1U);
+        BOOST_TEST(chatService().deleteDm(alice, conversation_id));
+        BOOST_TEST(!chatService().deleteDm(alice, conversation_id));
+
+        const std::vector<ChatService::SyncCursor> cursors{{conversation_id, kept.message.id}};
+        BOOST_TEST(chatService().sync(alice, cursors, 0, 100).conversations.empty());
+        BOOST_TEST(chatService().sync(bob, cursors, 0, 100).conversations.empty());
+        BOOST_TEST(chat().newest(conversation_id, MessageId(0), 100).empty());
+        BOOST_TEST(chat().softDelete(conversation_id, tombstone.message.id, bob, 3)
+            == picasso::domain::ChatRepository::DeleteOutcome::NotFound);
+
+        ally(alice, bob);
+        const auto fresh = conversationService().createDm(alice, bob);
+        BOOST_TEST_REQUIRE(fresh.conversation.has_value());
+        BOOST_TEST(fresh.conversation->id != conversation_id);
+        BOOST_TEST(chat().newest(fresh.conversation->id, MessageId(0), 100).empty());
+    }
+
+    BOOST_AUTO_TEST_CASE(leaving_a_palette_preserves_messages_until_the_last_member_leaves) {
+        const auto alice = user(76561198000000001ULL);
+        const auto bob = user(76561198000000002ULL);
+        const auto invitee = user(76561198000000003ULL);
+        const auto palette_id = palette({alice, bob});
+        ally(bob, invitee);
+        BOOST_TEST_REQUIRE(conversationService().invite(bob, palette_id, invitee).outcome
+            == picasso::service::ConversationService::InviteOutcome::Invited);
+        const auto sent = chatService().submit(alice, palette_id, "c1", "kept for Bob", PHONE);
+        BOOST_TEST_REQUIRE(sent.message.has_value());
+        events().take();
+
+        BOOST_TEST(!chatService().leavePalette(invitee, palette_id));
+        BOOST_TEST(!chatService().deleteDm(alice, palette_id));
+        BOOST_TEST(chatService().leavePalette(alice, palette_id));
+        BOOST_TEST(!chatService().leavePalette(alice, palette_id));
+
+        const auto published = events().take();
+        BOOST_TEST_REQUIRE(published.size() == 1U);
+        const auto& updated = std::get<picasso::domain::ConversationUpdated>(published.front());
+        BOOST_TEST(updated.to == bob);
+        BOOST_TEST(updated.conversation.members == (std::vector{bob}));
+        BOOST_TEST(chatService().sync(alice, {}, std::nullopt, 100).conversations.empty());
+        BOOST_TEST(!chatService().history(alice, palette_id, MessageId(1'000'000), 100).member);
+        BOOST_TEST(chatService().submit(alice, palette_id, "c2", "after leaving", PHONE).code == RejectCode::NotMember);
+        BOOST_TEST(chatService().remove(alice, palette_id, sent.message->id) == ChatService::RemoveOutcome::NotFound);
+
+        const auto page = chatService().history(bob, palette_id, MessageId(1'000'000), 100);
+        BOOST_TEST_REQUIRE(page.messages.size() == 1U);
+        BOOST_TEST(page.messages.front().sender_steam_id == alice);
+        BOOST_TEST(page.messages.front().text_message == "kept for Bob");
+
+        BOOST_TEST(chatService().leavePalette(bob, palette_id));
+        BOOST_TEST(!conversations().get(palette_id).has_value());
+        BOOST_TEST(chat().newest(palette_id, MessageId(0), 100).empty());
+        BOOST_TEST(conversations().pendingInvitesOf(invitee).empty());
+        BOOST_TEST(!conversationService().acceptInvite(invitee, palette_id).has_value());
+    }
+
 BOOST_AUTO_TEST_SUITE_END()

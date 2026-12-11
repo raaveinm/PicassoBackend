@@ -24,6 +24,8 @@ namespace picasso::storage {
 
         std::vector<domain::ConversationId> conversationsOf(domain::SteamId steamId) override;
 
+        bool leavePalette(const domain::ConversationId& palette, domain::SteamId member) override;
+
         DmResult getOrCreateDm(domain::SteamId first, domain::SteamId second, std::int64_t now_epoch_ms) override;
 
         domain::ConversationId createPalette(
@@ -33,6 +35,8 @@ namespace picasso::storage {
         ) override;
 
         std::optional<domain::Conversation> get(const domain::ConversationId& conversation_id) override;
+
+        bool deleteDm(const domain::ConversationId& conversation_id, domain::SteamId member) override;
 
         InviteOutcome invite(
             const domain::ConversationId& palette,

@@ -34,7 +34,7 @@ namespace picasso::transport::ws {
         try {
             std::visit(Overloaded{
                 [this](const domain::ContactRequested& e) {
-                    auto envelope = EnvelopeCodec::envelopeOf(dto::MessageType::ContactRequest);
+                    const auto envelope = EnvelopeCodec::envelopeOf(dto::MessageType::ContactRequest);
                     envelope->contactRequest = dto::ContactRequestDto::createShared();
                     envelope->contactRequest->steamId = dto::wire(e.from);
                     envelope->contactRequest->createdAt = e.created_at_epoch_ms;
@@ -51,7 +51,7 @@ namespace picasso::transport::ws {
                     transport_->sendTo(e.to, codec_->encode(envelope));
                 },
                 [this](const domain::PaletteInviteChanged& e) {
-                    auto envelope = EnvelopeCodec::envelopeOf(dto::MessageType::PaletteInvite);
+                    const auto envelope = EnvelopeCodec::envelopeOf(dto::MessageType::PaletteInvite);
                     envelope->paletteInvite = dto::PaletteInviteEventDto::createShared();
                     envelope->paletteInvite->conversationId = oatpp::String(std::to_string(e.invite.conversation_id.value()));
                     envelope->paletteInvite->name = oatpp::String(e.invite.name);
@@ -61,12 +61,12 @@ namespace picasso::transport::ws {
                     transport_->sendTo(e.to, codec_->encode(envelope));
                 },
                 [this](const domain::ConversationAdded& e) {
-                    auto envelope = EnvelopeCodec::envelopeOf(dto::MessageType::ConversationAdded);
+                    const auto envelope = EnvelopeCodec::envelopeOf(dto::MessageType::ConversationAdded);
                     envelope->conversation = dto::toDto(e.conversation);
                     transport_->sendTo(e.to, codec_->encode(envelope));
                 },
                 [this](const domain::ConversationUpdated& e) {
-                    auto envelope = EnvelopeCodec::envelopeOf(dto::MessageType::ConversationUpdated);
+                    const auto envelope = EnvelopeCodec::envelopeOf(dto::MessageType::ConversationUpdated);
                     envelope->conversation = dto::toDto(e.conversation);
                     transport_->sendTo(e.to, codec_->encode(envelope));
                 },

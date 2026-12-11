@@ -34,6 +34,9 @@ namespace picasso::domain {
          */
         virtual std::vector<ConversationId> conversationsOf(SteamId steamId) = 0;
 
+        /* Removes one palette member and deletes the conversation if they were the last member. */
+        virtual bool leavePalette(const ConversationId& palette, SteamId member) = 0;
+
         ///////////////////////////////////////////////
         /// Creation
         ///////////////////////////////////////////////
@@ -53,6 +56,9 @@ namespace picasso::domain {
 
         virtual std::optional<Conversation> get(const ConversationId& conversationId) = 0;
 
+        /* Deletes a DM and its history for both members. Only a member can delete it. */
+        virtual bool deleteDm(const ConversationId& conversationId, SteamId member) = 0;
+
         ///////////////////////////////////////////////
         /// Palette invitations
         ///////////////////////////////////////////////
@@ -61,7 +67,8 @@ namespace picasso::domain {
             Created,
             AlreadyMember,
             AlreadyInvited,
-            CooldownActive
+            CooldownActive,
+            NotAMember,
         };
 
         virtual InviteOutcome invite(

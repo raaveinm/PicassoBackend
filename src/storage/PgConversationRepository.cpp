@@ -62,6 +62,29 @@ namespace picasso::storage {
         return ids;
     }
 
+    bool PgConversationRepository::leavePalette(
+        const domain::ConversationId& palette,
+        const domain::SteamId member
+    ) {
+        auto transaction = db_->beginTransaction();
+        const auto connection = transaction.getConnection();
+        const oatpp::Int64 palette_id(palette.value());
+
+        if (!returnedRow(require(db_->lockPalette(palette_id, connection), TAG, "leavePalette.lock"))) {
+            return false;
+        }
+        const auto removed = require(
+            db_->deletePaletteMember(palette_id, oatpp::Int64(static_cast<v_int64>(member.value())), connection),
+            TAG, "leavePalette.member"
+        );
+        if (!returnedRow(removed)) { return false; }
+
+        // The conversation's foreign keys cascade to its messages, palette and pending invites.
+        require(db_->deleteEmptyPalette(palette_id, connection), TAG, "leavePalette.empty");
+        transaction.commit();
+        return true;
+    }
+
     ///////////////////////////////////////////////
     /// Creation
     ///////////////////////////////////////////////
@@ -194,6 +217,16 @@ namespace picasso::storage {
         return conversation;
     }
 
+    bool PgConversationRepository::deleteDm(
+        const domain::ConversationId& conversation_id,
+        const domain::SteamId member
+    ) {
+        return returnedRow(require(
+            db_->deleteDm(oatpp::Int64(conversation_id.value()), oatpp::Int64(static_cast<v_int64>(member.value()))),
+            TAG, "deleteDm"
+        ));
+    }
+
     ///////////////////////////////////////////////
     /// Palette invitations
     ///////////////////////////////////////////////
@@ -204,13 +237,26 @@ namespace picasso::storage {
         const domain::SteamId invitee,
         const std::int64_t now_epoch_ms
     ) {
-        if (isMember(palette, invitee)) { return InviteOutcome::AlreadyMember; }
+        auto transaction = db_->beginTransaction();
+        const auto connection = transaction.getConnection();
+        const oatpp::Int64 palette_id(palette.value());
+        const oatpp::Int64 inviter_id(static_cast<v_int64>(inviter.value()));
+        const oatpp::Int64 invitee_id(static_cast<v_int64>(invitee.value()));
+
+        if (!returnedRow(require(db_->lockPalette(palette_id, connection), TAG, "invite.lock"))) {
+            return InviteOutcome::NotAMember;
+        }
+        const auto members = require(
+            db_->selectMembers(palette_id, connection), TAG, "invite.members"
+        )->fetch<oatpp::Vector<oatpp::Object<ScalarInt64Row>>>();
+        const auto has_member = [&members](const oatpp::Int64& steam_id) {
+            return std::ranges::any_of(*members, [&steam_id](const auto& row) { return *row->value == *steam_id; });
+        };
+        if (!has_member(inviter_id)) { return InviteOutcome::NotAMember; }
+        if (has_member(invitee_id)) { return InviteOutcome::AlreadyMember; }
 
         const auto rows = require(
-            db_->selectInviteState(
-                oatpp::Int64(palette.value()),
-                oatpp::Int64(static_cast<v_int64>(invitee.value()))
-            ),
+            db_->selectInviteState(palette_id, invitee_id, connection),
             TAG, "invite.state"
         )->fetch<oatpp::Vector<oatpp::Object<PendingRow>>>();
 
@@ -229,13 +275,15 @@ namespace picasso::storage {
 
         require(
             db_->upsertInvite(
-                oatpp::Int64(palette.value()),
-                oatpp::Int64(static_cast<v_int64>(invitee.value())),
-                oatpp::Int64(static_cast<v_int64>(inviter.value())),
-                oatpp::Int64(static_cast<v_int64>(now_epoch_ms))
+                palette_id,
+                invitee_id,
+                inviter_id,
+                oatpp::Int64(static_cast<v_int64>(now_epoch_ms)),
+                connection
             ),
             TAG, "invite.upsert"
         );
+        transaction.commit();
         return InviteOutcome::Created;
     }
 
@@ -246,10 +294,14 @@ namespace picasso::storage {
     ) {
         auto transaction = db_->beginTransaction();
         const auto connection = transaction.getConnection();
+        const oatpp::Int64 palette_id(palette.value());
+        if (!returnedRow(require(db_->lockPalette(palette_id, connection), TAG, "acceptInvite.lock"))) {
+            return false;
+        }
 
         const auto deleted = require(
             db_->deletePendingInvite(
-                oatpp::Int64(palette.value()),
+                palette_id,
                 oatpp::Int64(static_cast<v_int64>(invitee.value())),
                 oatpp::Int64(static_cast<v_int64>(now_epoch_ms - domain::PALETTE_INVITE_TTL_MS)),
                 connection
@@ -260,7 +312,7 @@ namespace picasso::storage {
 
         require(
             db_->insertMemberRow(
-                oatpp::Int64(palette.value()),
+                palette_id,
                 oatpp::Int64(static_cast<v_int64>(invitee.value())),
                 oatpp::Int64(now_epoch_ms),
                 connection

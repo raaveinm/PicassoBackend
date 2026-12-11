@@ -151,6 +151,10 @@ namespace picasso::service {
             const domain::ConversationId& conversation_id,
             domain::MessageId message_id);
 
+        [[nodiscard]] bool deleteDm(domain::SteamId me, const domain::ConversationId& conversation_id);
+
+        [[nodiscard]] bool leavePalette(domain::SteamId me, const domain::ConversationId& conversation_id);
+
     private:
         /* One mutex per stripe of conversation ids; collisions only cost a little concurrency. */
         std::mutex& lockFor(const domain::ConversationId& conversation_id);
